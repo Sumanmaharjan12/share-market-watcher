@@ -3,15 +3,28 @@ const fetch = require('node-fetch');
 const QUIET_HOURS_START = "15:00";
 const QUIET_HOURS_END = "10:30";
 
-function isQuietTime() {
+function getKathmanduTimeStr() {
   const now = new Date();
   const options = { timeZone: 'Asia/Kathmandu', hour12: false, hour: '2-digit', minute: '2-digit' };
-  const timeStr = new Intl.DateTimeFormat('en-GB', options).format(now);
+  return new Intl.DateTimeFormat('en-GB', options).format(now);
+}
+
+function getKathmanduDateStr() {
+  const now = new Date();
+  const options = { timeZone: 'Asia/Kathmandu', year: 'numeric', month: '2-digit', day: '2-digit' };
+  return new Intl.DateTimeFormat('en-CA', options).format(now);
+}
+
+function isQuietTime() {
+  const timeStr = getKathmanduTimeStr();
   return timeStr >= QUIET_HOURS_START || timeStr <= QUIET_HOURS_END;
 }
 
 async function sendTelegram(token, chatId, message) {
-  if (!token || !chatId) return;
+  if (!token || !chatId) {
+    console.log('[DRY-RUN / TELEGRAM SKIPPED] Missing token or chat ID:', message);
+    return;
+  }
   const url = `https://api.telegram.org/bot${token}/sendMessage`;
   try {
     const response = await fetch(url, {
@@ -29,7 +42,10 @@ async function sendTelegram(token, chatId, message) {
 }
 
 async function sendNtfy(topic, message) {
-  if (!topic) return;
+  if (!topic) {
+    console.log('[DRY-RUN / NTFY SKIPPED]:', message);
+    return;
+  }
   const url = `https://ntfy.sh/${topic}`;
   await fetch(url, {
     method: 'POST',
@@ -39,11 +55,14 @@ async function sendNtfy(topic, message) {
 }
 
 async function sendSms(apiKey, to, message) {
-  if (!apiKey || !to) return;
+  if (!apiKey || !to) {
+    console.log('[DRY-RUN / SMS SKIPPED]:', message);
+    return;
+  }
   console.log(`Sending SMS to ${to}: ${message}`);
 }
 
-async function runAlertCheck(settings, stateStorage) {
+async function runAlertCheck(settings, stateStorage = {}) {
   if (!settings.alerts || !settings.alerts.enabled) return;
   if (isQuietTime()) {
     console.log("Skipping alert check during quiet hours.");
@@ -51,10 +70,47 @@ async function runAlertCheck(settings, stateStorage) {
   }
 
   console.log("Running NEPSE alert check worker...");
+  const todayStr = getKathmanduDateStr();
   
-  if (settings.alerts.channel === 'telegram') {
-    await sendTelegram(settings.alerts.telegramBotToken, settings.alerts.telegramChatId, "NEPSE Alert Worker check triggered.");
+  const mockIpos = [
+    { name: "Upper Trishuli Hydropower Co. Ltd. (Hydropower)", price: 100, units: "2,000,000 units", openDate: "2026-11-25", closeDate: "2026-12-05", minUnits: 10, maxUnits: 10000, manager: "Sunrise Capital", link: "#" },
+    { name: "Green Ventures Limited (FPO)", price: 100, units: "1,500,000 units", openDate: "2026-12-01", closeDate: "2026-12-10", minUnits: 10, maxUnits: 5000, manager: "Nabil Investment", link: "#" }
+  ];
+
+  stateStorage.sentAlerts = stateStorage.sentAlerts || {};
+
+  for (const ipo of mockIpos) {
+    const openD = new Date(ipo.openDate + "T00:00:00+05:45");
+    const closeD = new Date(ipo.closeDate + "T23:59:59+05:45");
+    const todayD = new Date(todayStr + "T00:00:00+05:45");
+
+    if (closeD < todayD) continue;
+
+    const diffTime = closeD.getTime() - todayD.getTime();
+    const daysLeft = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+    let alertType = null;
+    if (ipo.openDate === todayStr) {
+      alertType = "OPEN_TODAY";
+    } else if (daysLeft === 3 || daysLeft === 1 || daysLeft === 0) {
+      alertType = `CLOSING_IN_${daysLeft}`;
+    }
+
+    if (alertType) {
+      const alertKey = `${ipo.name}_${alertType}_${todayStr}`;
+      if (!stateStorage.sentAlerts[alertKey]) {
+        const msg = `${ipo.name} | Rs. ${ipo.price} | Min ${ipo.minUnits} - Max ${ipo.maxUnits} units | ${daysLeft === 0 ? 'Closes TODAY' : 'Closes in ' + daysLeft + ' day(s)'} | Notice: ${ipo.link}`;
+        if (settings.alerts.channel === 'telegram') {
+          await sendTelegram(settings.alerts.telegramBotToken, settings.alerts.telegramChatId, msg);
+        } else if (settings.alerts.channel === 'ntfy') {
+          await sendNtfy(settings.alerts.ntfyTopic, msg);
+        } else if (settings.alerts.channel === 'sms') {
+          await sendSms(settings.alerts.smsApiKey, settings.alerts.smsTo, msg);
+        }
+        stateStorage.sentAlerts[alertKey] = true;
+      }
+    }
   }
 }
 
-module.exports = { runAlertCheck, isQuietTime, sendTelegram, sendNtfy, sendSms };
+module.exports = { runAlertCheck, isQuietTime, sendTelegram, sendNtfy, sendSms, getKathmanduDateStr };
