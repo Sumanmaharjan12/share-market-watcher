@@ -13,11 +13,19 @@ function isQuietTime() {
 async function sendTelegram(token, chatId, message) {
   if (!token || !chatId) return;
   const url = `https://api.telegram.org/bot${token}/sendMessage`;
-  await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ chat_id: chatId, text: message })
-  });
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: 'Markdown' })
+    });
+    const data = await response.json();
+    if (!data.ok) {
+      console.error('Telegram API error:', data.description);
+    }
+  } catch (err) {
+    console.error('Failed to send Telegram message:', err);
+  }
 }
 
 async function sendNtfy(topic, message) {
@@ -43,6 +51,10 @@ async function runAlertCheck(settings, stateStorage) {
   }
 
   console.log("Running NEPSE alert check worker...");
+  
+  if (settings.alerts.channel === 'telegram') {
+    await sendTelegram(settings.alerts.telegramBotToken, settings.alerts.telegramChatId, "NEPSE Alert Worker check triggered.");
+  }
 }
 
-module.exports = { runAlertCheck, isQuietTime };
+module.exports = { runAlertCheck, isQuietTime, sendTelegram, sendNtfy, sendSms };
