@@ -73,8 +73,8 @@ async function runAlertCheck(settings, stateStorage = {}) {
   const todayStr = getKathmanduDateStr();
   
   const mockIpos = [
-    { name: "Upper Trishuli Hydropower Co. Ltd. (Hydropower)", price: 100, units: "2,000,000 units", openDate: "2026-11-25", closeDate: "2026-12-05", minUnits: 10, maxUnits: 10000, manager: "Sunrise Capital", link: "#" },
-    { name: "Green Ventures Limited (FPO)", price: 100, units: "1,500,000 units", openDate: "2026-12-01", closeDate: "2026-12-10", minUnits: 10, maxUnits: 5000, manager: "Nabil Investment", link: "#" }
+    { name: "GarJhya Hydropower Limited (IPO)", price: 100, units: "1,200,000 units", openDate: "2026-12-05", closeDate: "2026-12-15", minUnits: 10, maxUnits: 10000, manager: "Global IME Capital", link: "#" },
+    { name: "Himalayan Life Insurance Limited (FPO)", price: 175, units: "8,500,000 units", openDate: "2026-12-08", closeDate: "2026-12-22", minUnits: 10, maxUnits: 50000, manager: "Nabil Investment Banking", link: "#" }
   ];
 
   stateStorage.sentAlerts = stateStorage.sentAlerts || {};
